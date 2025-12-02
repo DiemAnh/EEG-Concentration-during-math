@@ -1,0 +1,19 @@
+// Flow Diagram - Correlation2File_v1
+digraph {
+	rankdir=TB size=8
+	start [label="Bắt đầu" shape=oval]
+	load [label="Load Data Files" shape=box]
+	preprocess [label="Preprocess Data" shape=box]
+	compute [label="Compute Correlation Matrix" shape=box]
+	analyze [label="Analyze & Filter Results" shape=box]
+	visual [label="Visualize Correlation (Heatmap)" shape=box]
+	save [label="Save to CSV/XLSX" shape=box]
+	end [label="Kết thúc" shape=oval]
+	start -> load
+	load -> preprocess
+	preprocess -> compute
+	compute -> analyze
+	analyze -> visual
+	visual -> save
+	save -> end
+}

@@ -1,0 +1,1169 @@
+import mne
+import numpy as np
+import pandas as pd
+from bokeh.plotting import figure, show
+from bokeh.models import CustomJS, Slider, ColumnDataSource, HoverTool, LinearColorMapper, ColorBar
+from bokeh import layouts
+import math
+from bokeh.events import Tap
+from bokeh.palettes import viridis
+from bokeh.transform import transform
+from scipy.signal import savgol_filter
+from bokeh.layouts import layout, gridplot
+np.set_printoptions(legacy='1.25')
+
+folder_path = 'ICA/'
+raw = [[], []]
+describ = [[],[]]
+info = [[],[]]
+psd = [[],[]]
+for i in range(36):
+    raw[0].append(mne.io.read_raw_edf(folder_path +f"Subject{i:02}_ICA_0.edf", preload=True))
+    raw[1].append(mne.io.read_raw_edf(folder_path +f"Subject{i:02}_ICA_1.edf", preload=True))
+    describ[0].append(raw[0][i].describe(data_frame=True))
+    describ[1].append(raw[1][i].describe(data_frame=True))
+    info[0].append(raw[0][i].info)
+    info[1].append(raw[1][i].info)
+    psd[0].append(raw[0][i].compute_psd())
+    psd[1].append(raw[1][i].compute_psd())
+
+f_max = 30
+s = []
+channel_name = info[0][0].ch_names    #channel list
+for j in channel_name:
+    s.append(figure(width=1200, height=500, x_range = (0, 50), y_range = (0, 1e-10), background_fill_color="#fafafa", title = f"Channel {j} before math task of 36 subject" ))
+    s.append(figure(width=1200, height=500, x_range = (0, 50), y_range = (0, 1e-10), background_fill_color="#fafafa", title = f"Channel {j} during math task of 36 subject" ))
+    magnitude0 = []
+    magnitude1 = []
+    for i in range(36):
+        magnitude0.append(savgol_filter(psd[0][i].get_data(picks = [j])[0], 6, 3))
+        magnitude1.append(savgol_filter(psd[1][i].get_data(picks = [j])[0], 6, 3))
+        s[-2].line(x=psd[0][0].freqs, y= magnitude0[-1], line_width=0.5, color = 'black', alpha = 0.5)
+        s[-1].line(x=psd[1][0].freqs, y= magnitude1[-1], line_width=0.5, color = 'black', alpha = 0.5)
+    sum0 = 0
+    sum1 = 0
+    for i in range(len(magnitude0)):
+        sum0 = np.add(sum0, magnitude0[i])
+        sum1 = np.add(sum1, magnitude1[i])
+    s[-2].line(x=psd[0][0].freqs, y= sum0/36, line_width=1, color = 'red', alpha = 1)
+    s[-1].line(x=psd[1][0].freqs, y= sum1/36, line_width=1, color = 'red', alpha = 1)
+show(layouts.layout(s))
+
+
+s = []
+for i in range(36):
+    s.append(figure(width=1200, height=500, x_range = (0, 30), y_range = (0, 1e-10), background_fill_color="#fafafa", title = f"All channel of subject {i} before math task" ))
+    s.append(figure(width=1200, height=500, x_range = (0, 30), y_range = (0, 1e-10), background_fill_color="#fafafa", title = f"All channel of subject {i} during math task" ))
+    magnitude0 = []
+    magnitude1 = []
+    for j in channel_name:
+        # magnitude0.append(savgol_filter(psd[0][i].get_data(picks = [j])[0], 6, 3))
+        # magnitude1.append(savgol_filter(psd[1][i].get_data(picks = [j])[0], 6, 3))
+        magnitude0.append(psd[0][i].get_data(picks = [j])[0])
+        magnitude1.append(psd[1][i].get_data(picks = [j])[0])
+        s[-2].line(x=psd[0][0].freqs, y= magnitude0[-1], line_width=0.5, color = 'black', alpha = 0.5)
+        s[-1].line(x=psd[1][0].freqs, y= magnitude1[-1], line_width=0.5, color = 'black', alpha = 0.5)
+    sum0 = 0
+    sum1 = 0
+    for i in range(len(magnitude0)):
+        sum0 = np.add(sum0, magnitude0[i])
+        sum1 = np.add(sum1, magnitude1[i])
+    s[-2].line(x=psd[0][0].freqs, y= sum0/20, line_width=1, color = 'red', alpha = 1)
+    s[-1].line(x=psd[1][0].freqs, y= sum1/20, line_width=1, color = 'red', alpha = 1)
+show(layouts.layout(s))
+
+subject_idx = 5  # Chỉ hiển thị subject số 5
+plots = []
+
+for ch_name in channel_name:
+    p = figure(
+        width=300, height=200,
+        x_range=(0, 30), y_range=(0, 1e-10),
+        title=f"Subject {subject_idx} - {ch_name}",
+        background_fill_color="#fafafa",
+        x_axis_label="Hz"
+    )
+
+    y_before = psd[0][subject_idx].get_data(picks=[ch_name])[0]
+    y_during = psd[1][subject_idx].get_data(picks=[ch_name])[0]
+    x_freq = psd[0][0].freqs
+
+    p.line(x=x_freq, y=y_before, line_width=1.5, color='blue', legend_label="Before")
+    p.line(x=x_freq, y=y_during, line_width=1.5, color='green', legend_label="During")
+
+    p.legend.label_text_font_size = "6pt"
+    p.legend.location = "top_right"
+    plots.append(p)
+
+# Hiển thị grid cho 1 subject
+grid = gridplot(plots, ncols=6)
+show(grid)
+
+
+import numpy as np
+
+subject_idx = 0  # Chọn subject số 5
+plots = []
+
+for ch_name in channel_name:
+    p = figure(
+        width=300, height=200,
+        x_range=(0, 30), y_range=(0, 1e-10),
+        title=f"Subject {subject_idx} - {ch_name}",
+        background_fill_color="#fafafa",
+        x_axis_label="Hz"
+    )
+
+    y_before = psd[0][subject_idx].get_data(picks=[ch_name])[0]
+    y_during = psd[1][subject_idx].get_data(picks=[ch_name])[0]
+    x_freq = psd[0][0].freqs
+
+    # Vẽ 2 đường Before và During
+    p.line(x=x_freq, y=y_before, line_width=1.5, color='blue', legend_label="Before")
+    p.line(x=x_freq, y=y_during, line_width=1.5, color='green', legend_label="During")
+
+    # Tính hiệu (diff)
+    diff = np.abs(y_before - y_during)
+
+    # Xác định màu cho từng điểm (purple nếu before>during, vàng nếu ngược lại)
+    colors = np.where(y_before > y_during, 'purple', 'gold')
+
+    # Vẽ từng đoạn nhỏ có màu sắc tương ứng
+    start_idx = 0
+    for i in range(1, len(x_freq)):
+        # Nếu màu điểm hiện tại khác màu điểm trước, kết thúc đoạn line trước
+        if colors[i] != colors[i-1]:
+            p.line(x_freq[start_idx:i+1], diff[start_idx:i+1], line_width=2, color=colors[i-1])
+            start_idx = i
+    # Vẽ đoạn cuối cùng
+    p.line(x_freq[start_idx:], diff[start_idx:], line_width=2, color=colors[-1])
+
+    p.legend.label_text_font_size = "6pt"
+    p.legend.location = "top_right"
+    plots.append(p)
+
+grid = gridplot(plots, ncols=6)
+show(grid)
+
+
+s = []
+
+for subject_idx in range(36):  # 36 subject
+    plots = []
+
+    for ch_name in channel_name:  # 19 channel
+        p = figure(
+            width=300, height=200,
+            x_range=(0, 30), y_range=(0, 1e-10),
+            title=f"Subject {subject_idx} - {ch_name}",
+            background_fill_color="#fafafa"
+        )
+
+        y_before = psd[0][subject_idx].get_data(picks=[ch_name])[0]
+        y_during = psd[1][subject_idx].get_data(picks=[ch_name])[0]
+        x_freq = psd[0][0].freqs
+
+        p.line(x=x_freq, y=y_before, line_width=1.5, color='blue', legend_label="Before")
+        p.line(x=x_freq, y=y_during, line_width=1.5, color='green', legend_label="During")
+
+        p.legend.label_text_font_size = "6pt"
+        p.legend.location = "top_right"
+        plots.append(p)
+
+    # Gộp 19 plots thành 1 grid theo subject
+    grid = gridplot(plots, ncols=5)
+    s.append(grid)
+
+# Hiển thị toàn bộ layout (mỗi subject 1 block)
+show(layout(s))
+
+import numpy as np
+from bokeh.plotting import figure, show
+from bokeh.layouts import gridplot
+from bokeh.models import Span
+
+subject_idx = 0  # Chọn subject số 0 (thay đổi tùy ý)
+plots = []
+results = []
+
+alpha_low = 7
+alpha_high = 14
+
+for ch_name in channel_name:
+    p = figure(
+        width=300, height=300,
+        x_range=(0, 30), y_range=(0, 1e-10),
+        title=f"Subject {subject_idx} - {ch_name}",
+        background_fill_color="#fafafa",
+        x_axis_label="Hz"
+    )
+
+    # Lấy dữ liệu PSD
+    y_before = psd[0][subject_idx].get_data(picks=[ch_name])[0]
+    y_during = psd[1][subject_idx].get_data(picks=[ch_name])[0]
+    x_freq = psd[0][0].freqs
+
+    # Vẽ 2 đường Before và During
+    p.line(x=x_freq, y=y_before, line_width=1.5, color='blue', legend_label="Before")
+    p.line(x=x_freq, y=y_during, line_width=1.5, color='green', legend_label="During")
+
+    # Tính hiệu diff tuyệt đối
+    diff = np.abs(y_before - y_during)
+
+    # Xác định màu cho từng điểm (purple nếu before>during, vàng nếu ngược lại)
+    colors = np.where(y_before > y_during, 'purple', 'gold')
+
+    # Vẽ từng đoạn nhỏ có màu sắc tương ứng
+    start_idx = 0
+    for i in range(1, len(x_freq)):
+        if colors[i] != colors[i-1]:
+            p.line(x_freq[start_idx:i+1], diff[start_idx:i+1], line_width=2, color=colors[i-1])
+            start_idx = i
+    p.line(x_freq[start_idx:], diff[start_idx:], line_width=2, color=colors[-1])
+
+    # Phát hiện đỉnh alpha trong khoảng 7-14 Hz
+    alpha_inds = np.where((x_freq >= alpha_low) & (x_freq <= alpha_high))[0]
+    alpha_before = y_before[alpha_inds]
+    alpha_during = y_during[alpha_inds]
+    alpha_freqs = x_freq[alpha_inds]
+
+    peak_before_idx = np.argmax(alpha_before)
+    peak_during_idx = np.argmax(alpha_during)
+
+    peak_before_freq = alpha_freqs[peak_before_idx]
+    peak_during_freq = alpha_freqs[peak_during_idx]
+    shift_alpha = peak_during_freq - peak_before_freq
+
+    print(f"Subject {subject_idx}, Channel {ch_name}: Alpha peak before = {peak_before_freq:.2f} Hz, during = {peak_during_freq:.2f} Hz, shift = {shift_alpha:.3f} Hz")
+    results.append({
+        'Subject': subject_idx,
+        'Channel': ch_name,
+        'Alpha peak before (Hz)': peak_before_freq,
+        'Alpha peak during (Hz)': peak_during_freq,
+        'Shift (Hz)': shift_alpha
+    })
+    # Vẽ marker đỉnh alpha lên đồ thị
+    peak_before_y = alpha_before[peak_before_idx]
+    peak_during_y = alpha_during[peak_during_idx]
+    p.line([-1], [0], color='purple', line_width=2, legend_label="Before > During")
+    p.line([-1], [0], color='gold', line_width=2, legend_label="During > Before")
+    p.circle(x=peak_before_freq, y=peak_before_y, size=8, color='red', legend_label="Alpha Peak Before")
+    p.circle(x=peak_during_freq, y=peak_during_y, size=8, color='black', legend_label="Alpha Peak During")
+
+    p.legend.label_text_font_size = "6pt"
+    p.legend.location = "top_right"
+
+    plots.append(p)
+
+grid = gridplot(plots, ncols=5)
+show(grid)
+
+
+import numpy as np
+import pandas as pd
+
+# Tham số dải alpha
+alpha_low = 7
+alpha_high = 14
+
+# Kết quả sẽ lưu ở đây
+results = []
+
+# Lặp qua 36 subjects
+for subject_idx in range(36):
+    for ch_name in channel_name:
+        try:
+            # Lấy dữ liệu PSD
+            y_before = psd[0][subject_idx].get_data(picks=[ch_name])[0]
+            y_during = psd[1][subject_idx].get_data(picks=[ch_name])[0]
+            x_freq = psd[0][0].freqs
+
+            # Tìm dải tần số alpha
+            alpha_inds = np.where((x_freq >= alpha_low) & (x_freq <= alpha_high))[0]
+            alpha_before = y_before[alpha_inds]
+            alpha_during = y_during[alpha_inds]
+            alpha_freqs = x_freq[alpha_inds]
+
+            # Tìm peak trong alpha
+            peak_before_idx = np.argmax(alpha_before)
+            peak_during_idx = np.argmax(alpha_during)
+
+            peak_before_freq = alpha_freqs[peak_before_idx]
+            peak_during_freq = alpha_freqs[peak_during_idx]
+            shift_alpha = peak_during_freq - peak_before_freq
+
+            # Lưu kết quả vào bảng
+            results.append({
+                'Subject': subject_idx,
+                'Channel': ch_name,
+                'Alpha peak before (Hz)': peak_before_freq,
+                'Alpha peak during (Hz)': peak_during_freq,
+                'Shift (Hz)': shift_alpha
+            })
+
+        except Exception as e:
+            print(f"Lỗi ở subject {subject_idx}, channel {ch_name}: {e}")
+
+# Chuyển sang DataFrame và lưu file CSV
+df = pd.DataFrame(results)
+df.to_csv('alpha_peak_shifts.csv', index=False)
+print("✅ Đã lưu kết quả vào 'alpha_peak_shifts.csv'")
+
+df.to_excel('all alpha_peak_shifts.xlsx', index=False)
+print("Saved results to alpha_peak_shifts.xlsx")
+
+from bokeh.plotting import figure, show
+from bokeh.layouts import gridplot
+import numpy as np
+
+subject_idx = 0  # Chọn subject số 0
+plots = []
+
+for ch_name in channel_name:
+    p = figure(
+        width=300, height=200,
+        x_range=(0, 30), y_range=(0, np.max(diff) * 1.1),
+        title=f"Subject {subject_idx} - {ch_name}",
+        background_fill_color="#fafafa",
+        x_axis_label="Hz"
+    )
+
+    y_before = psd[0][subject_idx].get_data(picks=[ch_name])[0]
+    y_during = psd[1][subject_idx].get_data(picks=[ch_name])[0]
+    x_freq = psd[0][0].freqs
+
+    # Vẽ 2 đường Before và During
+    p.line(x=x_freq, y=y_before, line_width=1.5, color='blue', legend_label="Before")
+    p.line(x=x_freq, y=y_during, line_width=1.5, color='green', legend_label="During")
+
+    # Tính hiệu (diff)
+    diff = np.abs(y_before - y_during)
+
+    # Xác định màu cho từng điểm (purple nếu before>during, vàng nếu ngược lại)
+    colors = np.where(y_before > y_during, 'purple', 'gold')
+
+    # Vẽ từng đoạn nhỏ có màu sắc tương ứng
+    start_idx = 0
+    for i in range(1, len(x_freq)):
+        if colors[i] != colors[i-1]:
+            p.line(x_freq[start_idx:i+1], diff[start_idx:i+1], line_width=2, color=colors[i-1])
+            start_idx = i
+    p.line(x_freq[start_idx:], diff[start_idx:], line_width=2, color=colors[-1])
+
+    p.legend.label_text_font_size = "6pt"
+    p.legend.location = "top_right"
+    plots.append(p)
+
+grid = gridplot(plots, ncols=5)
+show(grid)
+
+
+from bokeh.plotting import figure, show
+from bokeh.layouts import gridplot
+import numpy as np
+
+subject_idx = 0  # Chọn subject số 5
+plots = []
+
+# ----- Chọn 1 kênh cụ thể -----
+ch_idx = 0
+ch_name = channel_name[ch_idx]  # Thay bằng tên thật có trong channel_name
+
+# Tạo plot cho kênh đã chọn
+y_before = psd[0][subject_idx].get_data(picks=[ch_idx])[0]
+y_during = psd[1][subject_idx].get_data(picks=[ch_idx])[0]
+x_freq = psd[0][0].freqs
+diff = np.abs(y_before - y_during)
+colors = np.where(y_before > y_during, 'purple', 'gold')
+
+p = figure(
+    width=600, height=300,
+    x_range=(0, 30), y_range=(0, np.max(diff) * 1.1),
+    title=f"Subject {subject_idx} - {ch_name}",
+    background_fill_color="#fafafa",
+    x_axis_label="Hz"
+)
+
+# Vẽ đường Before và During
+p.line(x=x_freq, y=y_before, line_width=1.5, color='blue', legend_label="Before")
+p.line(x=x_freq, y=y_during, line_width=1.5, color='green', legend_label="During")
+
+# Vẽ diff với màu đổi theo điều kiện
+start_idx = 0
+for i in range(1, len(x_freq)):
+    if colors[i] != colors[i-1]:
+        p.line(x_freq[start_idx:i+1], diff[start_idx:i+1], line_width=2, color=colors[i-1],
+               legend_label="Before > During" if colors[i-1] == 'purple' else "During > Before")
+        start_idx = i
+p.line(x_freq[start_idx:], diff[start_idx:], line_width=2, color=colors[-1],
+       legend_label="Before > During" if colors[-1] == 'purple' else "During > Before")
+
+# Dummy lines để ép hiện đầy đủ legend
+p.line([-1], [0], color='purple', line_width=2, legend_label="Before > During")
+p.line([-1], [0], color='gold', line_width=2, legend_label="During > Before")
+
+# Phát hiện đỉnh alpha trong khoảng 7-14 Hz
+alpha_inds = np.where((x_freq >= alpha_low) & (x_freq <= alpha_high))[0]
+alpha_before = y_before[alpha_inds]
+alpha_during = y_during[alpha_inds]
+alpha_freqs = x_freq[alpha_inds]
+
+peak_before_idx = np.argmax(alpha_before)
+peak_during_idx = np.argmax(alpha_during)
+
+peak_before_freq = alpha_freqs[peak_before_idx]
+peak_during_freq = alpha_freqs[peak_during_idx]
+shift_alpha = peak_during_freq - peak_before_freq
+
+print(f"Subject {subject_idx}, Channel {ch_name}: Alpha peak before = {peak_before_freq:.2f} Hz, during = {peak_during_freq:.2f} Hz, shift = {shift_alpha:.3f} Hz")
+results.append({
+    'Subject': subject_idx,
+    'Channel': ch_name,
+    'Alpha peak before (Hz)': peak_before_freq,
+    'Alpha peak during (Hz)': peak_during_freq,
+    'Shift (Hz)': shift_alpha
+})
+# Vẽ marker đỉnh alpha lên đồ thị
+peak_before_y = alpha_before[peak_before_idx]
+peak_during_y = alpha_during[peak_during_idx]
+p.line([-1], [0], color='purple', line_width=2, legend_label="Before > During")
+p.line([-1], [0], color='gold', line_width=2, legend_label="During > Before")
+p.circle(x=peak_before_freq, y=peak_before_y, size=8, color='red', legend_label="Alpha Peak Before")
+p.circle(x=peak_during_freq, y=peak_during_y, size=8, color='black', legend_label="Alpha Peak During")
+
+p.legend.label_text_font_size = "8pt"
+p.legend.location = "top_right"
+
+# Hiển thị plot
+show(p)
+
+
+base_freq = 8
+kernal_size = 6
+channel_color = viridis(len(channel_name))
+top_freq = base_freq + kernal_size
+f_shift_range = []
+f_shift_value = []
+max_shift_corr = []
+s = []
+shift_source = []
+mapper = LinearColorMapper(palette = 'Viridis256', low = 0, high = 1)
+cb = ColorBar(color_mapper = mapper)
+
+for i in range(36):
+    shift_by_channel = []
+    max_corr_by_channel = []
+    s.append(figure(width=1200, height=500, x_range = channel_name, y_range = (0, 6), background_fill_color="#fafafa", title = f"Subject {i} " ))
+    x_channel = [0.5]
+    for j in channel_name:
+        shift_value = 0
+        max_corr = 0
+        psd0, f0 = psd[0][i].get_data(picks = [j], fmax = top_freq, fmin = base_freq, return_freqs = True)
+        psd1, f1 = psd[1][i].get_data(picks = [j], fmin = base_freq, return_freqs = True)
+        psd0 = savgol_filter(psd0.squeeze(), 6, 3)
+        psd1 = psd1.squeeze()
+        f_psd1 = psd[1][i].freqs
+        t = 0
+        shift_f = f1[t]
+        while(shift_f < top_freq):
+            comp_window = savgol_filter(psd1[t:len(psd0)+t], 6, 3)
+            corr_coef = np.corrcoef(psd0, comp_window)[0, 1]
+            if (corr_coef > max_corr):
+            # if (max_corr == 0):
+                max_corr = corr_coef
+                shift_value = shift_f - f1[0]
+            t = t+1
+            shift_f = f1[t]
+        shift_by_channel.append(shift_value)
+        max_corr_by_channel.append(max_corr)
+        x_channel.append(x_channel[-1] + 1)
+
+    x_channel.pop(-1)
+    shift_source.append(ColumnDataSource(data = {
+        'x': x_channel,
+        'y': shift_by_channel,
+        'z': max_corr_by_channel
+    }))
+    s[-1].scatter(x = 'x', y = 'y', color = transform('z', mapper), size = 30, alpha = 1, marker = 'diamond', source = shift_source[-1])
+    s[-1].add_layout(cb, 'right')
+    f_shift_value.append(shift_by_channel)
+    max_shift_corr.append(max_corr_by_channel)
+show(layouts.layout(s))
+
+
+import numpy as np
+from bokeh.plotting import figure, show
+from bokeh.layouts import layout
+from bokeh.models import (
+    ColumnDataSource, ColorBar, LinearColorMapper, HoverTool
+)
+from bokeh.transform import transform
+from bokeh.palettes import Viridis256
+from scipy.signal import savgol_filter
+
+# Giả định có sẵn:
+# - psd[0] và psd[1] là list chứa các đối tượng có method get_data(picks, ...)
+# - channel_name là list tên kênh 
+# -> Bạn cần đảm bảo các biến này đã được định nghĩa trước.
+
+base_freq = 8
+kernal_size = 6
+top_freq = base_freq + kernal_size
+
+mapper = LinearColorMapper(palette='Viridis256', low=0, high=1)
+cb = ColorBar(color_mapper=mapper)
+
+# Dữ liệu kết quả
+f_shift_value = []
+max_shift_corr = []
+shift_source = []
+s = []
+avg_shift_values = []
+avg_shift_6ch = []
+avg_shift_10ch = []
+
+for i in range(36):  # lặp qua 36 subject
+    shift_by_channel = []
+    max_corr_by_channel = []
+    x_channel = [0.5]
+
+    p = figure(
+        width=1200, height=500,
+        x_range=channel_name, y_range=(0, 6),
+        background_fill_color="#fafafa",
+        title=f"Subject {i}"
+    )
+
+    for j in channel_name:
+        shift_value = 0
+        max_corr = 0
+
+        psd0, f0 = psd[0][i].get_data(picks=[j], fmax=top_freq, fmin=base_freq, return_freqs=True)
+        psd1, f1 = psd[1][i].get_data(picks=[j], fmin=base_freq, return_freqs=True)
+
+        psd0 = savgol_filter(psd0.squeeze(), 6, 3)
+        psd1 = psd1.squeeze()
+        f_psd1 = psd[1][i].freqs
+
+        t = 0
+        shift_f = f1[t]
+        while shift_f < top_freq and (t + len(psd0) < len(psd1)):
+            comp_window = savgol_filter(psd1[t:t+len(psd0)], 6, 3)
+            corr_coef = np.corrcoef(psd0, comp_window)[0, 1]
+            if corr_coef > max_corr:
+                max_corr = corr_coef
+                shift_value = shift_f - f1[0]
+            t += 1
+            if t >= len(f1):  # để tránh lỗi IndexError
+                break
+            shift_f = f1[t]
+
+        shift_by_channel.append(shift_value)
+        max_corr_by_channel.append(max_corr)
+        x_channel.append(x_channel[-1] + 1)
+
+    x_channel.pop(-1)
+
+    # Tạo nguồn dữ liệu và figure
+    source = ColumnDataSource(data={
+        'x': x_channel,
+        'y': shift_by_channel,
+        'z': max_corr_by_channel,
+        'channel': channel_name
+    })
+    shift_source.append(source)
+
+    p.scatter(
+        x='x', y='y',
+        color=transform('z', mapper),
+        size=30, alpha=1,
+        marker='diamond', source=source
+    )
+
+    # Thêm tooltip
+    hover = HoverTool(
+        tooltips=[
+            ("Channel", "@channel"),
+            ("Shift", "@y"),
+            ("Max Corr", "@z")
+        ],
+        mode='mouse'
+    )
+    p.add_tools(hover)
+
+    # Thêm colorbar
+    p.add_layout(cb, 'right')
+    s.append(p)
+
+    # Lưu giá trị kết quả
+    f_shift_value.append(shift_by_channel)
+    max_shift_corr.append(max_corr_by_channel)
+
+    avg_shift = np.mean(shift_by_channel)
+    avg_shift_values.append(avg_shift)
+
+    avg_shift = np.mean(shift_by_channel)
+    avg_6ch = np.mean(shift_by_channel[:6])
+    avg_10ch = np.mean(shift_by_channel[6:16])
+
+    avg_shift_values.append(avg_shift)
+    avg_shift_6ch.append(avg_6ch)
+    avg_shift_10ch.append(avg_10ch)
+
+    print(f"Subject {i}: Average shift = {avg_shift:.3f} | First 6 ch avg = {avg_6ch:.3f} | Next 10 ch avg = {avg_10ch:.3f}")
+
+# Hiển thị toàn bộ layout
+show(layout(s))
+
+
+mapper = LinearColorMapper(palette = 'Viridis256', low = 0, high = 1)
+transform(0.5, mapper)
+
+
+sfreq = raw[0][0].info.get('sfreq')
+print(sfreq)
+
+def draw_cwt_under(f_upper_scope, raw, channel, filename):
+    data, times = raw[[channel],:]
+    epoch = np.expand_dims(data, 1)
+    morlet_freq_range = np.arange(1, f_upper_scope, 1)
+    # morlet_freq_range = [1,2,3,4, 6, 8, 10, 12, 16, 20, 24, 28, 34, 40, 46, 52, 60, 70, 80]
+    test_morlet = mne.time_frequency.tfr_array_morlet(epoch, sfreq, morlet_freq_range, morlet_freq_range, output = 'power', decim = int(sfreq/8))
+    threshold = -12
+    test_morlet_log10 = np.log10(test_morlet)
+    test_morlet_log10[test_morlet_log10 < threshold] = threshold
+    wavelet_fig = figure(width=600,
+                         height=600,
+                         x_range=(0,60),
+                         y_range=(0,f_upper_scope),
+                         tools="reset,xpan,xwheel_pan,ywheel_pan,hover, save",
+                         title = channel + ' ' + filename )
+    r_wavelet = wavelet_fig.image(image=[test_morlet_log10[0, 0]],
+                                x=0,
+                                y=morlet_freq_range[0],
+                                dw=data.shape[1]/sfreq,
+                                dh=79,
+                                palette="Plasma256")
+    color_bar = r_wavelet.construct_color_bar(padding=1)
+    wavelet_fig.add_layout(color_bar, "right")
+
+    return(wavelet_fig)
+
+
+from bokeh.layouts import column
+
+cwt_figs = []
+
+for i in range(36):
+    fig_before = draw_cwt_under(80, raw[0][i], 'F3', f"- Subject {i} Before Math")
+    fig_during = draw_cwt_under(80, raw[1][i], 'F3', f"- Subject {i} During Math")
+    cwt_figs.extend([fig_before, fig_during])
+
+show(column(*cwt_figs))
+
+
+from bokeh.layouts import gridplot
+
+channels_19 = [
+    'Fp1', 'Fp2', 'F3', 'F4','F7', 'F8', 'C3', 'C4', 'P3', 'P4',
+    'O1', 'O2', 'T3', 'T4', 'T5', 'T6',
+    'Fz', 'Cz', 'Pz'
+]
+
+subject_idx = 9  # chọn subject số 1 (index 0)
+
+figs = []
+for ch in channels_19:
+    fig = draw_cwt_under(
+        f_upper_scope=80,
+        raw=raw[0][subject_idx],  # raw[0] = dữ liệu before
+        channel=ch,
+        filename=f"Subject {subject_idx} - Before doing Math"
+    )
+    figs.append(fig)
+
+# Tạo grid 5 cột
+ncols = 6
+grid = gridplot([figs[i:i+ncols] for i in range(0, len(figs), ncols)])
+
+show(grid)
+
+
+from bokeh.layouts import gridplot
+
+channels_19 = [
+    'Fp1', 'Fp2', 'F3', 'F4','F7', 'F8', 'C3', 'C4', 'P3', 'P4',
+    'O1', 'O2', 'T3', 'T4', 'T5', 'T6',
+    'Fz', 'Cz', 'Pz'
+]
+
+subject_idx = 9  # chọn subject số 1 (index 0)
+
+figs = []
+for ch in channels_19:
+    fig = draw_cwt_under(
+        f_upper_scope=80,
+        raw=raw[1][subject_idx],  # raw[0] = dữ liệu before
+        channel=ch,
+        filename=f"Subject {subject_idx} - During doing Math"
+    )
+    figs.append(fig)
+
+# Tạo grid 5 cột
+ncols = 6
+grid = gridplot([figs[i:i+ncols] for i in range(0, len(figs), ncols)])
+
+show(grid)
+
+
+import numpy as np
+import pandas as pd
+from scipy.signal import savgol_filter
+
+# Tham số chung
+f_min = 1
+f_max = 32
+t_min = 0
+t_max = 560
+
+# Định nghĩa dải sóng bạn muốn
+wave_def = {
+    'alpha': [8, 14],
+    # Bạn có thể thêm các dải sóng khác nếu muốn, ví dụ:
+    # 'delta': [1, 4],
+    # 'theta': [4, 8],
+    # 'beta1': [14, 22],
+    # 'beta2': [22, 32]
+}
+
+waves = list(wave_def.values())
+
+# raw: raw[0] = list subject condition 0, raw[1] = list subject condition 1
+# Giả sử raw đã được load sẵn và đúng định dạng
+
+subject_count = len(raw[0])  # Số lượng subject, giả sử 36
+
+results_corr_diagonal = []  # Lưu kết quả mỗi subject
+
+for subj_idx in range(subject_count):
+    raw_0 = raw[0][subj_idx]  # Subject thứ subj_idx, condition 0
+    raw_1 = raw[1][subj_idx]  # Subject thứ subj_idx, condition 1
+
+    psd_sb = []
+
+    # Tính PSD cho từng condition của subject
+    for raw_i in [raw_0, raw_1]:
+        _psd_by_file = []
+        _ch_names = raw_i.info.ch_names
+        _psd = raw_i.compute_psd(tmin=t_min)
+
+        for j in waves:
+            _psd_by_channel = dict()
+            for _name in _ch_names:
+                data = _psd.get_data(picks=[_name], fmin=j[0], fmax=j[1]).squeeze()
+                filtered = savgol_filter(data, 6, 3).astype(float)
+                _psd_by_channel[_name] = list(filtered)
+            _psd_by_file.append(_psd_by_channel)
+        psd_sb.append(_psd_by_file)
+
+    # Tính ma trận correlation theo từng dải sóng
+    local_corr_matrix = []
+    for i in range(len(waves)):
+        _corr_matrix_by_band = []
+        for ch_y in raw_1.info.ch_names:
+            _corr_by_channel = []
+            for ch_x in raw_0.info.ch_names:
+                corr_coef = np.corrcoef(psd_sb[1][i][ch_y], psd_sb[0][i][ch_x])[0, 1]
+                _corr_by_channel.append(corr_coef if corr_coef > 0 else 0)
+            _corr_matrix_by_band.append(_corr_by_channel)
+        local_corr_matrix.append(_corr_matrix_by_band)
+
+    # Lấy giá trị đường chéo của matrix correlation mỗi dải sóng
+    diag_values = []
+    for i, corr_band in enumerate(local_corr_matrix):
+        corr_band = np.array(corr_band)
+        diag = np.diag(corr_band)
+        avg_diag = np.mean(diag)
+        diag_values.append(avg_diag)
+
+    results_corr_diagonal.append(diag_values)
+
+# Chuyển kết quả thành DataFrame và lưu ra Excel
+df_results = pd.DataFrame(results_corr_diagonal, columns=list(wave_def.keys()))
+df_results.index.name = 'Subject_ID'
+df_results.to_excel('correlation_diagonal_per_subject.xlsx')
+
+print("Đã lưu kết quả correlation đường chéo vào 'correlation_diagonal_per_subject.xlsx'")
+
+
+from bokeh.layouts import row, column, gridplot
+from bokeh.models import CustomJS, Tap, LinearColorMapper
+from bokeh.plotting import figure, show, output_file
+import math
+
+# Tham số chung
+f_min = 1
+f_max = 32
+t_min = 0
+t_max = 560
+
+# Định nghĩa dải sóng bạn muốn
+wave_def = {
+    'alpha': [8, 14],
+   # 'delta': [1, 4],
+    # 'theta': [4, 8],
+   # 'beta1': [14, 22],
+    # 'beta2': [22, 32]
+}
+
+waves = list(wave_def.values())
+subject_figures = []
+callback_template = """
+const corr = %s
+const corr_local = %s
+const waves_name = %s
+const waves_range = %s
+const channel_name0 = %s
+const channel_name1 = %s
+const freq_range = %s
+const file0 = '%s'
+const file1 = '%s'
+
+const coord_x = parseInt(cb_obj.x)
+const coord_y = parseInt(cb_obj.y)
+const channel_x = channel_name0[coord_x]
+const channel_y = channel_name1[coord_y]
+
+lines.data['x'][0] = freq_range.slice()
+lines.data['y'][0] = psd_data0.data[channel_x].slice()
+lines.data['x'][1] = freq_range.slice()
+lines.data['y'][1] = psd_data1.data[channel_y].slice()
+
+lines.data['legends'][0]=channel_x.concat(" ",file0)
+lines.data['legends'][1]=channel_y.concat(" ",file1)
+console.log(corr[coord_x][coord_y])
+
+/*
+const conv_size = conv[4][coord_y][coord_x].length
+var ns = new Array( conv_size )
+for ( var i = 0; i < conv_size; i++ ) {
+    ns[i] = i;
+}
+conv_beta2.data['x'] = ns.slice()
+conv_beta2.data['y'] = conv[4][coord_y][coord_x].slice()
+conv_beta2.change.emit()
+*/
+
+local_corr_bar.data['x'] = []
+local_corr_bar.data['y'] = []
+local_corr_bar.data['width'] = []
+local_corr_bar.data['height'] = []
+local_corr_bar.data['colors'] = []
+
+for (var i = 0; i < waves_name.length; i++){
+    var w = waves_range[i][1]-waves_range[i][0]
+    var h = corr_local[i][coord_y][coord_x]
+    if (h > 0){
+        local_corr_bar.data['colors'].push('blue')
+        local_corr_bar.data['height'].push(h)
+    }else{
+        local_corr_bar.data['colors'].push('red')
+        local_corr_bar.data['height'].push(-h)
+    }
+    local_corr_bar.data['width'].push(w)
+    local_corr_bar.data['x'].push(waves_range[i][0]+w/2)
+    local_corr_bar.data['y'].push(h)
+
+}
+var title = "Average = "
+figure.title.text = title.concat( corr[coord_x][coord_y].toString())
+lines.change.emit()
+local_corr_bar.change.emit()
+"""
+
+for subj_idx in range(subject_count):
+    psd_fb = [dict(), dict()]
+    psd_sb = []
+
+    for i, raw_i in enumerate([raw[0][subj_idx], raw[1][subj_idx]]):
+        _psd_by_file= []
+        _ch_names = raw_i.info.ch_names
+        _psd = raw_i.compute_psd(tmin=t_min)
+        for j in waves:
+            _psd_by_channel = dict()
+            for _name in _ch_names:
+                _psd_by_channel[_name] = list(savgol_filter(_psd.get_data(picks=[_name], fmin=j[0], fmax=j[1]).squeeze(), 6, 3).astype(float))
+            _psd_by_file.append(_psd_by_channel)
+
+        for _name in _ch_names:
+            psd_fb[i][_name] = list(savgol_filter(_psd.get_data(picks=[_name], fmin=f_min, fmax=f_max).squeeze(), 6, 3).astype(float))
+        psd_sb.append(_psd_by_file)
+
+    conv_holder = []
+    local_corr_matrix = []
+    corr_matrix = 0
+    for i in range(len(waves)):
+        _corr_matrix_by_band = []
+        _conv_by_band = []
+        for j in raw[1][subj_idx].info.ch_names:
+            _corr_by_channel = []
+            _conv_by_channel = []
+            for k in raw[0][subj_idx].info.ch_names:
+                _corr_coef = np.corrcoef(psd_sb[1][i][j], psd_sb[0][i][k])[0, 1]
+                _corr_by_channel.append(_corr_coef if _corr_coef > 0 else 0)
+                _psd1 = np.array(psd_sb[1][i][j])
+                _psd2 = np.array(psd_sb[0][i][k])
+                _psd1 -= np.mean(_psd1)
+                _psd2 -= np.mean(_psd2)
+                _conv = np.convolve(_psd1, _psd2).tolist()
+                _conv_by_channel.append(_conv)
+            _corr_matrix_by_band.append(_corr_by_channel)
+            _conv_by_band.append(_conv_by_channel)
+        conv_holder.append(_conv_by_band)
+        local_corr_matrix.append(_corr_matrix_by_band)
+        corr_matrix = np.add(corr_matrix, _corr_matrix_by_band)
+
+    corr_matrix = np.array(corr_matrix) / len(waves)
+
+    # ---------- BOKEH INTERACTIVE ----------
+    from bokeh.models import ColumnDataSource
+
+    line_source = ColumnDataSource(data={'x': [[], []], 'y': [[], []], 'legends': ['Hi','Hello'], 'colors': ['blue','red']})
+    corr_bar_source = ColumnDataSource(data={'x': [], 'y': [], 'width': [], 'height': [], 'colors': []})
+    psd_source0 = ColumnDataSource(data=psd_fb[0])
+    psd_source1 = ColumnDataSource(data=psd_fb[1])
+
+    range_x = raw[0][subj_idx].info.ch_names
+    range_y = raw[1][subj_idx].info.ch_names
+    freq_range = np.linspace(f_min, f_max, len(psd_fb[0][range_x[0]]), False)
+
+    # ---- Callback JS
+    tap_callback = callback_template % (
+        corr_matrix.transpose().tolist(),
+        local_corr_matrix,
+        list(wave_def.keys()),
+        list(wave_def.values()),
+        range_x,
+        range_y,
+        freq_range.tolist(),
+        f"cond0_subj{subj_idx}",
+        f"cond1_subj{subj_idx}"
+    )
+
+    # Plot corr matrix
+    corr_fig = figure(width=950, height=900, x_range=range_x, y_range=range_y, title=f"Subject {subj_idx}")
+    corr_fig.xaxis.major_label_orientation = math.pi / 2
+    c_mapper = LinearColorMapper(palette="Plasma256", low=0, high=1)
+    corr_image = corr_fig.image(image=[corr_matrix], x=0, y=0, dw=len(range_x), dh=len(range_y), color_mapper=c_mapper)
+    corr_fig.line(x=[-1, 50], y=[-1, 50], color='white')
+    cl_bar = corr_image.construct_color_bar(padding=10)
+    corr_fig.add_layout(cl_bar, "right")
+
+    # Plot lines
+    #cross_fig = figure(width=800, height=300, background_fill_color="#fafafa")
+    #cross_line = cross_fig.multi_line(xs='x', ys='y', legend_field='legends', #color='colors', source=line_source)
+
+    # Plot bar correlation per band
+    #local_corr_fig = figure(width=800, height=300, y_range=(0, 1), #background_fill_color="#fafafa", title='Average = ')
+    #local_corr_bar = local_corr_fig.vbar(x='x', width='width', top='height', #color='colors', source=corr_bar_source)
+    #local_corr_fig.x_range = cross_fig.x_range
+
+    from bokeh.models import CustomJS
+    callback_local = CustomJS(args={
+        'lines': line_source,
+        'psd_data0': psd_source0,
+        'psd_data1': psd_source1,
+        'local_corr_bar': corr_bar_source,
+     #   'figure': local_corr_fig
+    }, code=tap_callback)
+
+    from bokeh.events import Tap
+    corr_fig.js_on_event(Tap, callback_local)
+
+    subject_figures.append(corr_fig)
+
+# ---------- OUTPUT ----------
+from bokeh.io import output_file, save
+#output_file("correlation_dashboard_all_subjects.html", title=" PSD Correlation Viewer")
+#show(column(subject_figures))  # hoặc gridplot(subject_figures, ncols=1)
+show(gridplot(subject_figures, ncols=6))
+
+
+from bokeh.layouts import gridplot
+from bokeh.models import CustomJS, LinearColorMapper, ColumnDataSource
+from bokeh.plotting import figure, show
+from bokeh.events import Tap
+import pandas as pd
+import math
+import numpy as np
+from scipy.signal import savgol_filter
+
+# Tham số chung
+f_min = 1
+f_max = 32
+t_min = 0
+t_max = 560
+
+# Định nghĩa dải sóng bạn muốn
+wave_def = {
+   # 'alpha': [8, 14],
+    # 'delta': [1, 4],
+    # 'theta': [4, 8],
+   'beta1': [14, 22],
+    'beta2': [22, 32]
+}
+
+waves = list(wave_def.values())
+subject_figures = []
+
+# 👉 Thêm để lưu đường chéo
+diagonals_all_subjects = []
+channel_names = raw[0][0].info.ch_names  # giả sử các subject có channel giống nhau
+
+callback_template = """
+const corr = %s
+const corr_local = %s
+const waves_name = %s
+const waves_range = %s
+const channel_name0 = %s
+const channel_name1 = %s
+const freq_range = %s
+const file0 = '%s'
+const file1 = '%s'
+
+const coord_x = parseInt(cb_obj.x)
+const coord_y = parseInt(cb_obj.y)
+const channel_x = channel_name0[coord_x]
+const channel_y = channel_name1[coord_y]
+
+lines.data['x'][0] = freq_range.slice()
+lines.data['y'][0] = psd_data0.data[channel_x].slice()
+lines.data['x'][1] = freq_range.slice()
+lines.data['y'][1] = psd_data1.data[channel_y].slice()
+
+lines.data['legends'][0]=channel_x.concat(" ",file0)
+lines.data['legends'][1]=channel_y.concat(" ",file1)
+
+local_corr_bar.data['x'] = []
+local_corr_bar.data['y'] = []
+local_corr_bar.data['width'] = []
+local_corr_bar.data['height'] = []
+local_corr_bar.data['colors'] = []
+
+for (var i = 0; i < waves_name.length; i++){
+    var w = waves_range[i][1]-waves_range[i][0]
+    var h = corr_local[i][coord_y][coord_x]
+    if (h > 0){
+        local_corr_bar.data['colors'].push('blue')
+        local_corr_bar.data['height'].push(h)
+    }else{
+        local_corr_bar.data['colors'].push('red')
+        local_corr_bar.data['height'].push(-h)
+    }
+    local_corr_bar.data['width'].push(w)
+    local_corr_bar.data['x'].push(waves_range[i][0]+w/2)
+    local_corr_bar.data['y'].push(h)
+}
+var title = "Average = "
+figure.title.text = title.concat( corr[coord_x][coord_y].toString())
+lines.change.emit()
+local_corr_bar.change.emit()
+"""
+
+for subj_idx in range(subject_count):  # subject_count = 36
+    psd_fb = [dict(), dict()]
+    psd_sb = []
+
+    for i, raw_i in enumerate([raw[0][subj_idx], raw[1][subj_idx]]):
+        _psd_by_file= []
+        _ch_names = raw_i.info.ch_names
+        _psd = raw_i.compute_psd(tmin=t_min)
+        for j in waves:
+            _psd_by_channel = dict()
+            for _name in _ch_names:
+                _psd_by_channel[_name] = list(savgol_filter(_psd.get_data(picks=[_name], fmin=j[0], fmax=j[1]).squeeze(), 6, 3).astype(float))
+            _psd_by_file.append(_psd_by_channel)
+
+        for _name in _ch_names:
+            psd_fb[i][_name] = list(savgol_filter(_psd.get_data(picks=[_name], fmin=f_min, fmax=f_max).squeeze(), 6, 3).astype(float))
+        psd_sb.append(_psd_by_file)
+
+    conv_holder = []
+    local_corr_matrix = []
+    corr_matrix = 0
+    for i in range(len(waves)):
+        _corr_matrix_by_band = []
+        _conv_by_band = []
+        for j in raw[1][subj_idx].info.ch_names:
+            _corr_by_channel = []
+            _conv_by_channel = []
+            for k in raw[0][subj_idx].info.ch_names:
+                _corr_coef = np.corrcoef(psd_sb[1][i][j], psd_sb[0][i][k])[0, 1]
+                _corr_by_channel.append(_corr_coef if _corr_coef > 0 else 0)
+                _psd1 = np.array(psd_sb[1][i][j])
+                _psd2 = np.array(psd_sb[0][i][k])
+                _psd1 -= np.mean(_psd1)
+                _psd2 -= np.mean(_psd2)
+                _conv = np.convolve(_psd1, _psd2).tolist()
+                _conv_by_channel.append(_conv)
+            _corr_matrix_by_band.append(_corr_by_channel)
+            _conv_by_band.append(_conv_by_channel)
+        conv_holder.append(_conv_by_band)
+        local_corr_matrix.append(_corr_matrix_by_band)
+        corr_matrix = np.add(corr_matrix, _corr_matrix_by_band)
+
+    corr_matrix = np.array(corr_matrix) / len(waves)
+
+    # 👉 Lưu đường chéo cho subject hiện tại
+    diagonals_all_subjects.append(np.diag(corr_matrix))
+
+    # BOKEH
+    line_source = ColumnDataSource(data={'x': [[], []], 'y': [[], []], 'legends': ['Hi','Hello'], 'colors': ['blue','red']})
+    corr_bar_source = ColumnDataSource(data={'x': [], 'y': [], 'width': [], 'height': [], 'colors': []})
+    psd_source0 = ColumnDataSource(data=psd_fb[0])
+    psd_source1 = ColumnDataSource(data=psd_fb[1])
+
+    range_x = raw[0][subj_idx].info.ch_names
+    range_y = raw[1][subj_idx].info.ch_names
+    freq_range = np.linspace(f_min, f_max, len(psd_fb[0][range_x[0]]), False)
+
+    tap_callback = callback_template % (
+        corr_matrix.transpose().tolist(),
+        local_corr_matrix,
+        list(wave_def.keys()),
+        list(wave_def.values()),
+        range_x,
+        range_y,
+        freq_range.tolist(),
+        f"cond0_subj{subj_idx}",
+        f"cond1_subj{subj_idx}"
+    )
+
+    corr_fig = figure(width=950, height=900, x_range=range_x, y_range=range_y, title=f"Subject {subj_idx}")
+    corr_fig.xaxis.major_label_orientation = math.pi / 2
+    c_mapper = LinearColorMapper(palette="Plasma256", low=0, high=1)
+    corr_image = corr_fig.image(image=[corr_matrix], x=0, y=0, dw=len(range_x), dh=len(range_y), color_mapper=c_mapper)
+    corr_fig.line(x=[-1, 50], y=[-1, 50], color='white')
+    cl_bar = corr_image.construct_color_bar(padding=10)
+    corr_fig.add_layout(cl_bar, "right")
+
+    callback_local = CustomJS(args={
+        'lines': line_source,
+        'psd_data0': psd_source0,
+        'psd_data1': psd_source1,
+        'local_corr_bar': corr_bar_source,
+    }, code=tap_callback)
+
+    corr_fig.js_on_event(Tap, callback_local)
+    subject_figures.append(corr_fig)
+
+# 👉 Sau vòng for: Lưu đường chéo thành file Excel
+df = pd.DataFrame(diagonals_all_subjects, columns=channel_names)
+df.index = [f"Subject_{i}" for i in range(len(diagonals_all_subjects))]
+df.to_excel("correlation_diagonal_36_subjects.xlsx")
+print("✅ Saved Excel: correlation_diagonal_36_subjects_beta.xlsx")
+
+# 👉 Hiển thị Bokeh Dashboard
+show(gridplot(subject_figures, ncols=6))
+
+
